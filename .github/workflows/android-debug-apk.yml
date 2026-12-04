@@ -1,0 +1,190 @@
+# Mechanic Saathi - debug APK for testing on the owner's own phone.
+#
+# NOT a Play release. It never touches Play and never uses a release
+# keystore. The APK is signed with a stable TEST keystore that the owner side
+# (Muse) creates and stores ONLY as GitHub secrets DEBUG_KEYSTORE_BASE64,
+# DEBUG_KEYSTORE_PASSWORD, DEBUG_KEY_ALIAS and DEBUG_KEY_PASSWORD. Because the
+# key is stable, its SHA-1 / SHA-256 can be registered once in Firebase
+# (Android app com.driversaathi.mechanic) so Google Sign-In works and later
+# test builds install over the previous one. The log prints only the public
+# fingerprints, never the keystore or any password.
+#
+# Needs the secret GOOGLE_SERVICES_JSON_BASE64 (base64 of google-services.json
+# for com.driversaathi.mechanic). Without the secrets a manual run fails with
+# a clear message; a pull request check falls back to the throwaway Gradle
+# debug key (no Google Sign-In, nothing uploaded).
+#
+# Unlike Driver Saathi, this app BUNDLES its web build (capacitor.config.ts has
+# no server.url), so every app change needs a new APK.
+#
+# Manual only: nothing builds on merge. A pull request that changes this file
+# runs the same build as a check. Download the APK from the run's Artifacts
+# (kept 7 days). Do not test live SOS or real payments with this build.
+name: Android Debug APK
+
+"on":
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/android-debug-apk.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-debug-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Verify preinstalled Android SDK
+        run: |
+          test -d "$ANDROID_HOME" || { echo "::error::Android SDK not found on runner"; exit 1; }
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build web bundle
+        run: bun run build
+
+      - name: Generate Android platform and sync plugins
+        run: |
+          npx cap add android
+          npx cap sync android
+
+      - name: Patch Android project (Google Sign-In libraries, location permissions)
+        run: bun run cap:patch
+
+      - name: Bump versionCode / versionName
+        run: |
+          python3 - << 'PY'
+          import re, os
+          p = "android/app/build.gradle"
+          s = open(p).read()
+          run = os.environ["GITHUB_RUN_NUMBER"]
+          s = re.sub(r"versionCode \d+", f"versionCode {run}", s)
+          s = re.sub(r'versionName "[^"]+"', f'versionName "1.0.{run}"', s)
+          open(p, "w").write(s)
+          print(f"versionCode={run} versionName=1.0.{run}")
+          PY
+
+      - name: Add google-services.json
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > android/app/google-services.json
+            node -e 'const x=require("./android/app/google-services.json"); if (!(x.client||[]).some(c=>c.client_info&&c.client_info.android_client_info&&c.client_info.android_client_info.package_name==="com.driversaathi.mechanic")) { console.error("google-services.json is not for com.driversaathi.mechanic"); process.exit(1); }'
+            echo "google-services.json written (package name checked; contents are never printed)"
+          elif [ "$EVENT" = "workflow_dispatch" ]; then
+            echo "::error::GOOGLE_SERVICES_JSON_BASE64 secret is missing (base64 of google-services.json for com.driversaathi.mechanic). Never send it in chat."
+            exit 1
+          else
+            echo "::warning::No google-services.json (pull request check build only). Google sign-in would not work in this build and it is not uploaded."
+          fi
+
+      - name: Wire stable test-key signing into the generated Gradle project
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+          DEBUG_KEYSTORE_PASSWORD: ${{ secrets.DEBUG_KEYSTORE_PASSWORD }}
+          DEBUG_KEY_ALIAS: ${{ secrets.DEBUG_KEY_ALIAS }}
+          DEBUG_KEY_PASSWORD: ${{ secrets.DEBUG_KEY_PASSWORD }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ -z "$DEBUG_KEYSTORE_BASE64" ] || [ -z "$DEBUG_KEYSTORE_PASSWORD" ] || [ -z "$DEBUG_KEY_ALIAS" ] || [ -z "$DEBUG_KEY_PASSWORD" ]; then
+            if [ "$EVENT" = "workflow_dispatch" ]; then
+              echo "::error::Test keystore secrets are missing. Add DEBUG_KEYSTORE_BASE64, DEBUG_KEYSTORE_PASSWORD, DEBUG_KEY_ALIAS and DEBUG_KEY_PASSWORD in Repository Settings > Secrets and variables > Actions. Never send a keystore or password in chat."
+              exit 1
+            fi
+            echo "::warning::No test keystore secrets (pull request check build only). Using the throwaway Gradle debug key."
+            echo "USE_TEST_KEY=0" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          echo "$DEBUG_KEYSTORE_BASE64" | base64 --decode > android/app/test-debug.keystore
+          python3 - << 'PY'
+          import re
+          p = "android/app/build.gradle"
+          s = open(p).read()
+          if "test-debug.keystore" in s:
+              print("test signing already wired, skipped")
+          else:
+              signing = (
+                  "    signingConfigs {\n"
+                  "        debug {\n"
+                  "            storeFile file('test-debug.keystore')\n"
+                  "            storePassword System.getenv('DEBUG_KEYSTORE_PASSWORD')?.trim()\n"
+                  "            keyAlias System.getenv('DEBUG_KEY_ALIAS')?.trim()\n"
+                  "            keyPassword System.getenv('DEBUG_KEY_PASSWORD')?.trim()\n"
+                  "        }\n"
+                  "    }\n"
+              )
+              s, n = re.subn(r"^android \{\n", lambda m: m.group(0) + signing, s, count=1, flags=re.M)
+              if n != 1:
+                  raise SystemExit("build.gradle android block not recognised; test signing NOT wired")
+              open(p, "w").write(s)
+              print("debug signingConfig wired to the test keystore")
+          PY
+          echo "USE_TEST_KEY=1" >> "$GITHUB_ENV"
+          trim() { printf '%s' "$1" | tr -d '\r\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'; }
+          export KS_PASS="$(trim "$DEBUG_KEYSTORE_PASSWORD")"
+          KS_ALIAS="$(trim "$DEBUG_KEY_ALIAS")"
+          ks=android/app/test-debug.keystore
+          echo "Keystore file: $(wc -c < "$ks") bytes"
+          if ! out=$(keytool -list -v -keystore "$ks" -storepass:env KS_PASS 2>&1); then
+            echo "::error::Could not open the test keystore (wrong DEBUG_KEYSTORE_PASSWORD, or DEBUG_KEYSTORE_BASE64 is not the base64 of the whole keystore file)."
+            exit 1
+          fi
+          echo "$out" | grep -E "^Keystore type:|^Alias name:"
+          if ! echo "$out" | grep -qixF "Alias name: $KS_ALIAS"; then
+            echo "::error::DEBUG_KEY_ALIAS does not match any alias in the keystore. Use one of the alias names listed above."
+            exit 1
+          fi
+          echo "Public fingerprints of the test key (register these in Firebase):"
+          keytool -list -v -keystore "$ks" -storepass:env KS_PASS -alias "$KS_ALIAS" 2>/dev/null | grep -E "^\s*(SHA1|SHA256):" || { echo "::error::Could not read the key entry"; exit 1; }
+
+      - name: Build debug APK
+        working-directory: android
+        env:
+          DEBUG_KEYSTORE_PASSWORD: ${{ secrets.DEBUG_KEYSTORE_PASSWORD }}
+          DEBUG_KEY_ALIAS: ${{ secrets.DEBUG_KEY_ALIAS }}
+          DEBUG_KEY_PASSWORD: ${{ secrets.DEBUG_KEY_PASSWORD }}
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Check the APK
+        run: |
+          f=android/app/build/outputs/apk/debug/app-debug.apk
+          test -f "$f" || { echo "::error::APK not produced"; exit 1; }
+          ls -l "$f"
+          echo "Signer fingerprints of the built APK:"
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          certs=$("$apksigner" verify --print-certs "$f") || { echo "::error::APK signature verification failed"; exit 1; }
+          echo "$certs" | grep -E "SHA-(1|256) digest"
+          if [ "$USE_TEST_KEY" = "1" ] && echo "$certs" | grep -qi "CN=Android Debug"; then echo "::error::APK is signed with the throwaway debug key, not the test key"; exit 1; fi
+
+      - name: Upload debug APK artifact
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: mechanic-saathi-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
