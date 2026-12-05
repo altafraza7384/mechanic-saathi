@@ -60,7 +60,6 @@ public class SosMessagingService extends FirebaseMessagingService {
         Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
         PendingIntent contentPi = launch == null ? fullPi : PendingIntent.getActivity(this, id + 1000000000, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         NotificationCompat.Builder b = new NotificationCompat.Builder(this, CHANNEL_ID)
-            .setColor(brandColor())
             .setContentTitle("New SOS request - " + categoryLabel(category))
             .setContentText(areaText == null || areaText.isEmpty() ? "A driver nearby needs help" : areaText)
             .setCategory(NotificationCompat.CATEGORY_CALL)
@@ -70,13 +69,8 @@ public class SosMessagingService extends FirebaseMessagingService {
             .setAutoCancel(true)
             .setTimeoutAfter(60000)
             .setDefaults(NotificationCompat.DEFAULT_SOUND | NotificationCompat.DEFAULT_VIBRATE);
-        // Real badge: single-colour small icon, full-colour large icon.
-        androidx.core.graphics.drawable.IconCompat small = BadgeIcons.small();
-        if (small != null) {
-            b.setSmallIcon(small);
-        } else {
-            b.setSmallIcon(statIcon());
-        }
+        // Real badge: full-colour drawable as small icon, same badge as large icon.
+        b.setSmallIcon(BadgeIcons.smallRes(this));
         android.graphics.Bitmap large = BadgeIcons.large(this);
         if (large == null) large = largeIcon();
         if (large != null) b.setLargeIcon(large);

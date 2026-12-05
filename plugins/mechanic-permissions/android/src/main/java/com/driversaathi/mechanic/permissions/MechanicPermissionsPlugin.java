@@ -211,13 +211,8 @@ public class MechanicPermissionsPlugin extends Plugin {
             .setContentTitle("Mechanic Saathi — Aap ONLINE hain")
             .setContentText("Nayi SOS requests ke liye taiyaar")
             .setOngoing(true);
-        // Real badge: single-colour small icon, full-colour large icon.
-        androidx.core.graphics.drawable.IconCompat small = BadgeIcons.small();
-        if (small != null) {
-            b.setSmallIcon(small);
-        } else {
-            b.setSmallIcon(statIcon(ctx));
-        }
+        // Real badge: full-colour drawable as small icon, same badge as large icon.
+        b.setSmallIcon(BadgeIcons.smallRes(ctx));
         android.graphics.Bitmap large = BadgeIcons.large(ctx);
         if (large != null) b.setLargeIcon(large);
         return b.build();
