@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status-bar icon for all Mechanic Saathi notifications: crossed wrench and
+     screwdriver, white on transparent (Android masks status-bar icons, so the
+     full-colour launcher logo cannot be used here). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group android:pivotX="12" android:pivotY="12" android:rotation="-45">
+        <path android:fillColor="#FFFFFF" android:pathData="M10.6,1.97 A3.8,3.8 0 1,0 13.4,1.97 L13.4,5.2 L10.6,5.2 Z M10.9,8.4 L13.1,8.4 L13.1,21.2 Q13.1,22.2 12,22.2 Q10.9,22.2 10.9,21.2 Z" />
+    </group>
+    <group android:pivotX="12" android:pivotY="12" android:rotation="45">
+        <path android:fillColor="#FFFFFF" android:pathData="M11.55,3.2 L12.45,3.2 L12.45,13 L11.55,13 Z M10.7,13 L13.3,13 L13.3,21 Q13.3,22 12,22 Q10.7,22 10.7,21 Z" />
+    </group>
+</vector>
