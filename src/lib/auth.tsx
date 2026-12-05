@@ -15,6 +15,7 @@ interface AuthState {
   profile: MechanicProfile | null;
   loading: boolean;
   refreshProfile: () => Promise<void>;
+  patchProfile: (p: Partial<MechanicProfile>) => void;
   logout: () => Promise<void>;
 }
 
@@ -23,6 +24,7 @@ const AuthContext = createContext<AuthState>({
   profile: null,
   loading: true,
   refreshProfile: async () => {},
+  patchProfile: () => {},
   logout: async () => {},
 });
 
@@ -73,6 +75,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return unsub;
   }, []);
 
+  // Local-only update so the UI can react at once; Firestore stays the source of truth.
+  const patchProfile = (p: Partial<MechanicProfile>) => {
+    setProfile((cur) => (cur ? { ...cur, ...p } : cur));
+  };
+
   const logout = async () => {
     await signOut(auth);
     setProfile(null);
@@ -95,7 +102,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, profile, loading, refreshProfile, logout }}
+      value={{ user, profile, loading, refreshProfile, patchProfile, logout }}
     >
       {children}
     </AuthContext.Provider>
