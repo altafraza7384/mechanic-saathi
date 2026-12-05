@@ -2,4 +2,4 @@
 <!-- The icon is looked up by name at runtime (getIdentifier), so tell the
      resource shrinker not to remove it in release builds. -->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@drawable/ic_stat_mechanic,@color/notification_brand" />
+    tools:keep="@drawable/ic_stat_mechanic,@drawable/ic_stat_badge_color,@color/notification_brand" />
