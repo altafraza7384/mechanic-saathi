@@ -94,18 +94,6 @@ public class SosMessagingService extends FirebaseMessagingService {
         nm.createNotificationChannel(ch);
     }
 
-    /** Brand status-bar icon (wrench and screwdriver); falls back to the app icon. */
-    private int statIcon() {
-        int id = getResources().getIdentifier("ic_stat_mechanic", "drawable", getPackageName());
-        return id != 0 ? id : getApplicationInfo().icon;
-    }
-
-    /** Accent colour for the small icon; 0 means the system default. */
-    private int brandColor() {
-        int id = getResources().getIdentifier("notification_brand", "color", getPackageName());
-        return id != 0 ? androidx.core.content.ContextCompat.getColor(this, id) : 0;
-    }
-
     /** Full-colour app logo as the large icon; null if it cannot be drawn. */
     private android.graphics.Bitmap largeIcon() {
         try {
