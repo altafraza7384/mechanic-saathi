@@ -70,6 +70,13 @@ jobs:
           npx cap add android
           npx cap sync android
 
+      - name: Generate native launcher icons from repo assets
+        # @capacitor/assets runs via npx (no new dependency). Reads
+        # assets/icon.png, icon-foreground.png and icon-background.png and
+        # writes the launcher mipmaps, so the build does not keep the default
+        # Capacitor icon.
+        run: npx -y @capacitor/assets generate --android
+
       - name: Patch Android project (Google Sign-In libraries, location permissions)
         run: bun run cap:patch
 
