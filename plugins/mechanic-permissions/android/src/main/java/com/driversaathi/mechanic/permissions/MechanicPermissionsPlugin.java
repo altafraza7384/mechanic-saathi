@@ -213,8 +213,6 @@ public class MechanicPermissionsPlugin extends Plugin {
             .setOngoing(true);
         // Real badge: full-colour drawable as small icon, same badge as large icon.
         b.setSmallIcon(BadgeIcons.smallRes(ctx));
-        android.graphics.Bitmap large = BadgeIcons.large(ctx);
-        if (large != null) b.setLargeIcon(large);
         return b.build();
     }
 
