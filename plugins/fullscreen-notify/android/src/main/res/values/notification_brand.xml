@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Accent colour for the notification small icon (brand yellow). -->
+    <color name="notification_brand">#F5C518</color>
+</resources>
