@@ -13,7 +13,7 @@ function initials(name: string) { return name.split(" ").map((x) => x[0]).join("
 function serviceIcon(category: string) { return category === "battery" ? "▣" : category === "towing" ? "▱" : category === "other" ? "+" : "◉"; }
 
 export default function HomePage() {
-  const { user, profile, refreshProfile } = useAuth(); const navigate = useNavigate();
+  const { user, profile, refreshProfile, patchProfile } = useAuth(); const navigate = useNavigate();
   const [requests, setRequests] = useState<SosRequest[]>([]); const [loadError, setLoadError] = useState(false); const [holdNotice, setHoldNotice] = useState(false); const [permBanner, setPermBanner] = useState(false);
   const forcedOfflineRef = useRef(false); const seenRef = useRef<Set<string>>(new Set()); const notifiedRef = useRef<Set<string>>(new Set()); const firstOnlineSnapshotRef = useRef(false);
   const isHeld = profile?.status === "held"; const warningCount = profile?.warnings ?? 0;
@@ -24,7 +24,7 @@ export default function HomePage() {
   useEffect(() => { let cancelled = false; const check = async () => { const launch = await readLaunchAction(); if (!cancelled && launch?.action === "accept") navigate(`/request/${launch.requestId}`); }; void check(); window.addEventListener("focus", check); return () => { cancelled = true; window.removeEventListener("focus", check); }; }, [navigate]);
   useEffect(() => { if (!isNative) return; const check = () => getPermissionRows().then((rows) => setPermBanner(rows.some((r) => r.state === "missing"))).catch(() => {}); check(); window.addEventListener("focus", check); return () => window.removeEventListener("focus", check); }, [isNative]);
   useEffect(() => { if (profile?.status !== "held") { forcedOfflineRef.current = false; return; } if (!user || !profile.isOnline || forcedOfflineRef.current) return; forcedOfflineRef.current = true; updateDoc(doc(db, "mechanics", user.uid), { isOnline: false }).then(refreshProfile).catch(() => { forcedOfflineRef.current = false; }); }, [user, profile, refreshProfile]);
-  const toggleOnline = async () => { if (!user || !profile) return; if (isHeld) { setHoldNotice(true); return; } await updateDoc(doc(db, "mechanics", user.uid), { isOnline: !profile.isOnline }); await refreshProfile(); };
+  const toggleOnline = async () => { if (!user || !profile) return; if (isHeld) { setHoldNotice(true); return; } const next = !profile.isOnline; patchProfile({ isOnline: next }); try { await updateDoc(doc(db, "mechanics", user.uid), { isOnline: next }); } catch { patchProfile({ isOnline: !next }); } void refreshProfile(); };
   if (!profile) return <div className="page"><div className="brand-kicker">{t("ui.brand")}</div><h1>{t("ui.garageReady")}</h1><p className="muted">{t("ui.setupDesc")}</p><button onClick={() => navigate("/profile")}>{t("ui.profileSetup")}</button></div>;
   return <div className="page">
     <div className="between"><div><div className="brand-kicker" style={{fontSize:11}}>{t("ui.brand")}</div><p className="muted">{t("ui.namaste", { n: profile.name })}</p></div><div className="profile-initial">{initials(profile.name)}</div></div>
