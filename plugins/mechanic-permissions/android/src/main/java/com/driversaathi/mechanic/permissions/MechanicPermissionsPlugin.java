@@ -218,18 +218,6 @@ public class MechanicPermissionsPlugin extends Plugin {
         return b.build();
     }
 
-    /** Brand status-bar icon (wrench and screwdriver); falls back to the app icon. */
-    private static int statIcon(Context ctx) {
-        int id = ctx.getResources().getIdentifier("ic_stat_mechanic", "drawable", ctx.getPackageName());
-        return id != 0 ? id : ctx.getApplicationInfo().icon;
-    }
-
-    /** Accent colour for the small icon; 0 means the system default. */
-    private static int brandColor(Context ctx) {
-        int id = ctx.getResources().getIdentifier("notification_brand", "color", ctx.getPackageName());
-        return id != 0 ? androidx.core.content.ContextCompat.getColor(ctx, id) : 0;
-    }
-
     /** Full-colour app logo as the large icon; null if it cannot be drawn. */
     private static android.graphics.Bitmap largeIcon(Context ctx) {
         try {
