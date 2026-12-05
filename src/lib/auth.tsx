@@ -28,6 +28,24 @@ const AuthContext = createContext<AuthState>({
   logout: async () => {},
 });
 
+const PROFILE_CACHE = "ms_profile_cache_";
+function readCachedProfile(uid: string): MechanicProfile | null {
+  try {
+    const raw = localStorage.getItem(PROFILE_CACHE + uid);
+    return raw ? (JSON.parse(raw) as MechanicProfile) : null;
+  } catch {
+    return null;
+  }
+}
+function writeCachedProfile(uid: string, p: MechanicProfile | null): void {
+  try {
+    if (p) localStorage.setItem(PROFILE_CACHE + uid, JSON.stringify(p));
+    else localStorage.removeItem(PROFILE_CACHE + uid);
+  } catch {
+    // Cache is only a speed-up; ignore storage errors.
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<MechanicProfile | null>(null);
@@ -56,10 +74,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(u);
       try {
         if (u) {
+          // Show the last known profile at once, then refresh it from Firestore.
+          const cached = readCachedProfile(u.uid);
+          if (cached) {
+            setProfile(cached);
+            setLoading(false);
+          }
           const snap = await getDoc(doc(db, "mechanics", u.uid));
-          setProfile(
-            snap.exists() ? ({ id: snap.id, ...snap.data() } as MechanicProfile) : null,
-          );
+          const fresh = snap.exists() ? ({ id: snap.id, ...snap.data() } as MechanicProfile) : null;
+          setProfile(fresh);
+          writeCachedProfile(u.uid, fresh);
         } else {
           setProfile(null);
         }
@@ -67,7 +91,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // First-open safety: if the profile read fails (offline, rules,
         // network), the app must still reach the login/profile screens —
         // NEVER stay stuck on "Load ho raha hai...".
-        setProfile(null);
+        if (!u || !readCachedProfile(u.uid)) setProfile(null);
       } finally {
         setLoading(false);
       }
@@ -81,6 +105,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = async () => {
+    try {
+      localStorage.removeItem(PROFILE_CACHE + (auth.currentUser?.uid ?? ""));
+    } catch {
+      // ignore
+    }
     await signOut(auth);
     setProfile(null);
     // Native: also sign out of the FirebaseAuthentication plugin so the
