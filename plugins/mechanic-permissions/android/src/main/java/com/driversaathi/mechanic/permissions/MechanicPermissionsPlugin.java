@@ -207,13 +207,20 @@ public class MechanicPermissionsPlugin extends Plugin {
 
     static Notification buildOnlineNotification(Context ctx) {
         createOnlineChannel(ctx);
-        return new NotificationCompat.Builder(ctx, ONLINE_CHANNEL_ID)
+        NotificationCompat.Builder b = new NotificationCompat.Builder(ctx, ONLINE_CHANNEL_ID)
             .setContentTitle("Mechanic Saathi — Aap ONLINE hain")
             .setContentText("Nayi SOS requests ke liye taiyaar")
-            // Same small icon as before #17: the app logo in the left slot.
-            .setSmallIcon(ctx.getApplicationInfo().icon)
-            .setOngoing(true)
-            .build();
+            .setOngoing(true);
+        // Real badge: single-colour small icon, full-colour large icon.
+        androidx.core.graphics.drawable.IconCompat small = BadgeIcons.small();
+        if (small != null) {
+            b.setSmallIcon(small);
+        } else {
+            b.setSmallIcon(statIcon(ctx));
+        }
+        android.graphics.Bitmap large = BadgeIcons.large(ctx);
+        if (large != null) b.setLargeIcon(large);
+        return b.build();
     }
 
     /** Brand status-bar icon (wrench and screwdriver); falls back to the app icon. */
