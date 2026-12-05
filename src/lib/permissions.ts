@@ -183,9 +183,17 @@ function hashRequestId(id: string): number {
   return Math.abs(h) % 1000000000 + 1;
 }
 
+// True once this phone has saved its FCM token. The native full-screen alert
+// then handles new requests; a local notification here would reuse the same
+// notification id and replace the full-screen one with a plain banner.
+let nativePushActive = false;
+export function setNativePushActive(v: boolean): void {
+  nativePushActive = v;
+}
+
 /** Heads-up notification for a new SOS request. Fail-soft by design. */
 export async function notifyNewRequest(r: SosRequest): Promise<void> {
-  if (!isNative) return;
+  if (!isNative || nativePushActive) return;
   try {
     await LocalNotifications.schedule({
       notifications: [
