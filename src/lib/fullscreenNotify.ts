@@ -1,7 +1,7 @@
 import { registerPlugin } from "@capacitor/core";
 import { doc, updateDoc } from "firebase/firestore";
 import { db } from "./firebase";
-import { isNative } from "./permissions";
+import { isNative, setNativePushActive } from "./permissions";
 
 type FullscreenNotifyPlugin = {
   getToken(options: Record<string, never>): Promise<{ token: string }>;
@@ -25,6 +25,8 @@ export async function registerFcmToken(uid: string): Promise<void> {
         fcmToken: token,
         fcmTokenUpdatedAt: new Date().toISOString(),
       });
+      // Token saved: the native full-screen alert now covers new requests.
+      setNativePushActive(true);
     }
   } catch {
     // Token fetch or write failure must not break going online.
