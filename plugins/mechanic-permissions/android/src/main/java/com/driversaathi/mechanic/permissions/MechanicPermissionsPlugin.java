@@ -210,9 +210,39 @@ public class MechanicPermissionsPlugin extends Plugin {
         return new NotificationCompat.Builder(ctx, ONLINE_CHANNEL_ID)
             .setContentTitle("Mechanic Saathi — Aap ONLINE hain")
             .setContentText("Nayi SOS requests ke liye taiyaar")
-            .setSmallIcon(ctx.getApplicationInfo().icon)
+            .setSmallIcon(statIcon(ctx))
+            .setColor(brandColor(ctx))
+            .setLargeIcon(largeIcon(ctx))
             .setOngoing(true)
             .build();
+    }
+
+    /** Brand status-bar icon (wrench and screwdriver); falls back to the app icon. */
+    private static int statIcon(Context ctx) {
+        int id = ctx.getResources().getIdentifier("ic_stat_mechanic", "drawable", ctx.getPackageName());
+        return id != 0 ? id : ctx.getApplicationInfo().icon;
+    }
+
+    /** Accent colour for the small icon; 0 means the system default. */
+    private static int brandColor(Context ctx) {
+        int id = ctx.getResources().getIdentifier("notification_brand", "color", ctx.getPackageName());
+        return id != 0 ? androidx.core.content.ContextCompat.getColor(ctx, id) : 0;
+    }
+
+    /** Full-colour app logo as the large icon; null if it cannot be drawn. */
+    private static android.graphics.Bitmap largeIcon(Context ctx) {
+        try {
+            android.graphics.drawable.Drawable d = androidx.core.content.ContextCompat.getDrawable(ctx, ctx.getApplicationInfo().icon);
+            if (d == null) return null;
+            int s = 128;
+            android.graphics.Bitmap bm = android.graphics.Bitmap.createBitmap(s, s, android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas c = new android.graphics.Canvas(bm);
+            d.setBounds(0, 0, s, s);
+            d.draw(c);
+            return bm;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     static int onlineNotificationId() {
