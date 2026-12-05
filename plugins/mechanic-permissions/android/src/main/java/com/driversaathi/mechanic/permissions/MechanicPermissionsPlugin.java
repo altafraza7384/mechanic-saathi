@@ -210,9 +210,8 @@ public class MechanicPermissionsPlugin extends Plugin {
         return new NotificationCompat.Builder(ctx, ONLINE_CHANNEL_ID)
             .setContentTitle("Mechanic Saathi — Aap ONLINE hain")
             .setContentText("Nayi SOS requests ke liye taiyaar")
-            .setSmallIcon(statIcon(ctx))
-            .setColor(brandColor(ctx))
-            .setLargeIcon(largeIcon(ctx))
+            // Same small icon as before #17: the app logo in the left slot.
+            .setSmallIcon(ctx.getApplicationInfo().icon)
             .setOngoing(true)
             .build();
     }
