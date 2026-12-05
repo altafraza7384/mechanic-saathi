@@ -1,6 +1,6 @@
 import { initializeApp } from "firebase/app";
 import { initializeAuth, browserLocalPersistence } from "firebase/auth";
-import { getFirestore } from "firebase/firestore";
+import { initializeFirestore } from "firebase/firestore";
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY as string,
@@ -23,4 +23,7 @@ export const app = initializeApp(firebaseConfig);
 export const auth = initializeAuth(app, {
   persistence: browserLocalPersistence,
 });
-export const db = getFirestore(app);
+// Android WebView can stall on the default streaming transport, which shows up
+// as slow first load and slow writes. Auto-detect falls back to long polling
+// only when streaming does not work; healthy networks keep streaming.
+export const db = initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
