@@ -22,15 +22,11 @@ final class BadgeIcons {
     private BadgeIcons() {}
 
     /**
-     * Small icon: the full-colour badge as a real drawable resource
-     * (res/drawable-nodpi/ic_stat_badge_color.png). Falls back to the old
-     * wrench icon, then the app icon.
+     * Small icon: the app (launcher) icon, exactly as the notifications did
+     * before the brand-icon change. The full-colour badge is the large icon.
      */
     static int smallRes(Context ctx) {
-        String pkg = ctx.getPackageName();
-        int id = ctx.getResources().getIdentifier("ic_stat_badge_color", "drawable", pkg);
-        if (id == 0) id = ctx.getResources().getIdentifier("ic_stat_mechanic", "drawable", pkg);
-        return id != 0 ? id : ctx.getApplicationInfo().icon;
+        return ctx.getApplicationInfo().icon;
     }
 
     /** Full-colour badge for the large icon; null if it cannot be loaded. */
