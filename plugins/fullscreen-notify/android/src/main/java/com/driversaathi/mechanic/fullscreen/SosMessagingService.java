@@ -60,7 +60,9 @@ public class SosMessagingService extends FirebaseMessagingService {
         Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
         PendingIntent contentPi = launch == null ? fullPi : PendingIntent.getActivity(this, id + 1000000000, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         NotificationCompat.Builder b = new NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(getApplicationInfo().icon)
+            .setSmallIcon(statIcon())
+            .setColor(brandColor())
+            .setLargeIcon(largeIcon())
             .setContentTitle("New SOS request - " + categoryLabel(category))
             .setContentText(areaText == null || areaText.isEmpty() ? "A driver nearby needs help" : areaText)
             .setCategory(NotificationCompat.CATEGORY_CALL)
@@ -88,6 +90,34 @@ public class SosMessagingService extends FirebaseMessagingService {
         NotificationChannel ch = new NotificationChannel(CHANNEL_ID, CHANNEL_NAME, NotificationManager.IMPORTANCE_HIGH);
         ch.enableVibration(true);
         nm.createNotificationChannel(ch);
+    }
+
+    /** Brand status-bar icon (wrench and screwdriver); falls back to the app icon. */
+    private int statIcon() {
+        int id = getResources().getIdentifier("ic_stat_mechanic", "drawable", getPackageName());
+        return id != 0 ? id : getApplicationInfo().icon;
+    }
+
+    /** Accent colour for the small icon; 0 means the system default. */
+    private int brandColor() {
+        int id = getResources().getIdentifier("notification_brand", "color", getPackageName());
+        return id != 0 ? androidx.core.content.ContextCompat.getColor(this, id) : 0;
+    }
+
+    /** Full-colour app logo as the large icon; null if it cannot be drawn. */
+    private android.graphics.Bitmap largeIcon() {
+        try {
+            android.graphics.drawable.Drawable d = androidx.core.content.ContextCompat.getDrawable(this, getApplicationInfo().icon);
+            if (d == null) return null;
+            int s = 128;
+            android.graphics.Bitmap bm = android.graphics.Bitmap.createBitmap(s, s, android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas c = new android.graphics.Canvas(bm);
+            d.setBounds(0, 0, s, s);
+            d.draw(c);
+            return bm;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
         private static String categoryLabel(String category) {
