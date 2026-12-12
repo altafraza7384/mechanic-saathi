@@ -20,8 +20,15 @@ import android.os.IBinder;
  */
 public class OnlineService extends Service {
 
+    // True once startForeground() has run for this service instance. A repeat
+    // start (a START_STICKY restart, a second startForegroundService call)
+    // must not re-post the notification: Android stamps it "Now" every time,
+    // which is what made the shade look like it kept re-appearing.
+    private boolean foregrounded = false;
+
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (foregrounded) return START_STICKY;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
                 MechanicPermissionsPlugin.onlineNotificationId(),
@@ -34,9 +41,17 @@ public class OnlineService extends Service {
                 MechanicPermissionsPlugin.buildOnlineNotification(this)
             );
         }
+        foregrounded = true;
         // If killed, restart the service (the JS listener resumes when the
         // WebView process is restored; it does not restart by itself).
         return START_STICKY;
+    }
+
+    @Override
+    public void onDestroy() {
+        foregrounded = false;
+        MechanicPermissionsPlugin.setOnlineStarted(false);
+        super.onDestroy();
     }
 
     @Override

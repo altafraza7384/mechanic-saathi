@@ -171,8 +171,26 @@ public class MechanicPermissionsPlugin extends Plugin {
         call.resolve(ret);
     }
 
+    // One ONLINE service, one notification. Every startOnlineService() call
+    // runs OnlineService.onStartCommand again, and every one of those re-posts
+    // the "Aap ONLINE hain" notification with a fresh timestamp, so a repeat
+    // call (an effect re-run, a token refresh handing React a new user object)
+    // made the notification look like it kept re-appearing. Once started, a
+    // repeat is a no-op until the service is stopped.
+    private static boolean onlineStarted = false;
+
+    /** Cleared by OnlineService.onDestroy() so a dead service is never
+     *  remembered as running. */
+    static void setOnlineStarted(boolean started) {
+        onlineStarted = started;
+    }
+
     @PluginMethod
     public void startOnlineService(PluginCall call) {
+        if (onlineStarted) {
+            call.resolve();
+            return;
+        }
         Context ctx = getContext().getApplicationContext();
         Intent intent = new Intent(ctx, OnlineService.class);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -180,12 +198,14 @@ public class MechanicPermissionsPlugin extends Plugin {
         } else {
             ctx.startService(intent);
         }
+        onlineStarted = true;
         call.resolve();
     }
 
     @PluginMethod
     public void stopOnlineService(PluginCall call) {
         Context ctx = getContext().getApplicationContext();
+        onlineStarted = false;
         ctx.stopService(new Intent(ctx, OnlineService.class));
         call.resolve();
     }
