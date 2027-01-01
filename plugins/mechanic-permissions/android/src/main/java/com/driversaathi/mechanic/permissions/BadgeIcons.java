@@ -5,28 +5,38 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
-
 import androidx.core.content.ContextCompat;
-import androidx.core.graphics.drawable.IconCompat;
-
 import java.io.InputStream;
 
 /**
- * Notification icons from the real Mechanic Saathi badge.
+ * Shared notification icon helpers for Mechanic Saathi.
  *
- * The small icon is the full-colour badge shipped as a drawable resource (the
- * vivo/OriginOS skin draws it without tinting). The large icon is the badge (public/icon-192.png from the web
- * bundle, falling back to the launcher icon).
+ * - smallRes(): monochrome white-on-transparent car silhouette (ic_stat_mechanic)
+ *   so Android status bars render a crisp icon instead of a solid white blob,
+ *   falling back to the launcher icon if the drawable is absent.
+ * - brandColor(): navy accent (#00285C) matching the app badge.
+ * - large(): full-colour circular Mechanic Saathi badge from public/icon-192.png.
  */
 final class BadgeIcons {
+    private static final int DEFAULT_BRAND_COLOR = 0xFF00285C;
+
     private BadgeIcons() {}
 
-    /**
-     * Small icon: the app (launcher) icon, exactly as the notifications did
-     * before the brand-icon change. The full-colour badge is the large icon.
-     */
     static int smallRes(Context ctx) {
-        return ctx.getApplicationInfo().icon;
+        int id = ctx.getResources().getIdentifier("ic_stat_mechanic", "drawable", ctx.getPackageName());
+        return id != 0 ? id : ctx.getApplicationInfo().icon;
+    }
+
+    static int brandColor(Context ctx) {
+        int id = ctx.getResources().getIdentifier("notification_brand", "color", ctx.getPackageName());
+        if (id != 0) {
+            try {
+                return ContextCompat.getColor(ctx, id);
+            } catch (Exception ignored) {
+                // fall back to constant
+            }
+        }
+        return DEFAULT_BRAND_COLOR;
     }
 
     /** Full-colour badge for the large icon; null if it cannot be loaded. */

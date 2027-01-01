@@ -3,27 +3,12 @@ import { LocalNotifications } from "@capacitor/local-notifications";
 import { categoryLabel, type SosRequest } from "./types";
 import { t } from "./i18n";
 
-/**
- * Permission onboarding + background-service bridge for Mechanic Saathi.
- *
- * The four rows on the Permissions screen:
- * - notifications: POST_NOTIFICATIONS runtime permission (Android 13+).
- *   Checked via the native plugin, requested via LocalNotifications.
- * - overlay: SYSTEM_ALERT_WINDOW — lets a request pop up while the app is in
- *   the background. A settings toggle, not a runtime permission.
- * - battery: exemption from battery optimization, so Android's Doze mode
- *   does not kill the background listener. Requested via the system dialog.
- * - autostart: vendor autostart screens (Xiaomi/Oppo/Vivo/...). HONEST LIMIT:
- *   Android exposes NO API to read whether autostart was actually granted,
- *   so this row can only record that the mechanic opened the vendor screen
- *   (localStorage flag). The row subtitle says so. On devices with no vendor
- *   autostart screen (e.g. Pixel) the row is "notNeeded" and auto-passes.
- *
- * On web (browser preview) every check is skipped — all rows read granted —
- * so the flow never blocks development; real checks run on device only.
- */
-
-export type PermissionKind = "notifications" | "overlay" | "battery" | "autostart";
+export type PermissionKind =
+  | "notifications"
+  | "overlay"
+  | "battery"
+  | "fullScreen"
+  | "autostart";
 export type RowState = "granted" | "missing" | "notNeeded";
 
 export interface PermissionRow {
@@ -36,11 +21,13 @@ interface NativeStatus {
   overlay: boolean;
   batteryExempt: boolean;
   autostartSupported: boolean;
+  fullScreenIntent?: boolean;
 }
 
 interface MechanicPermissionsPlugin {
   checkStatus(): Promise<NativeStatus>;
   openOverlaySettings(): Promise<void>;
+  openFullScreenIntentSettings(): Promise<void>;
   openBatterySettings(): Promise<void>;
   openAutostartSettings(): Promise<{ opened: boolean; fallback: boolean }>;
   startOnlineService(): Promise<void>;
@@ -58,9 +45,11 @@ const Native = registerPlugin<MechanicPermissionsPlugin>("MechanicPermissions", 
         overlay: true,
         batteryExempt: true,
         autostartSupported: false,
+        fullScreenIntent: true,
       };
     },
     async openOverlaySettings(): Promise<void> {},
+    async openFullScreenIntentSettings(): Promise<void> {},
     async openBatterySettings(): Promise<void> {},
     async openAutostartSettings(): Promise<{ opened: boolean; fallback: boolean }> {
       return { opened: false, fallback: true };
@@ -84,7 +73,7 @@ export function markPermissionsDone(): void {
   try {
     localStorage.setItem(PERMISSIONS_DONE_KEY, "1");
   } catch {
-    // Private-mode storage failure: the guard re-asks next open. Acceptable.
+    // Private-mode storage failure: acceptable.
   }
 }
 
@@ -92,21 +81,19 @@ export async function getPermissionRows(): Promise<PermissionRow[]> {
   if (!isNative) {
     return [
       { kind: "notifications", state: "granted" },
+      { kind: "fullScreen", state: "granted" },
       { kind: "overlay", state: "granted" },
       { kind: "battery", state: "granted" },
       { kind: "autostart", state: "notNeeded" },
     ];
   }
-  // First-open safety: if the native check throws (e.g. plugin not
-  // registered in this build), report everything as missing instead of
-  // crashing or falsely showing green — the mechanic can still proceed
-  // via "Phir bhi aage badhein".
   let s: NativeStatus;
   try {
     s = await Native.checkStatus();
   } catch {
     return [
       { kind: "notifications", state: "missing" },
+      { kind: "fullScreen", state: "missing" },
       { kind: "overlay", state: "missing" },
       { kind: "battery", state: "missing" },
       { kind: "autostart", state: "missing" },
@@ -120,6 +107,10 @@ export async function getPermissionRows(): Promise<PermissionRow[]> {
   }
   return [
     { kind: "notifications", state: s.notifications ? "granted" : "missing" },
+    {
+      kind: "fullScreen",
+      state: s.fullScreenIntent === false ? "missing" : "granted",
+    },
     { kind: "overlay", state: s.overlay ? "granted" : "missing" },
     { kind: "battery", state: s.batteryExempt ? "granted" : "missing" },
     {
@@ -133,29 +124,37 @@ export async function getPermissionRows(): Promise<PermissionRow[]> {
   ];
 }
 
-/** Opens the right prompt/settings screen for a row. Never flips a toggle. */
+/** Opens the right prompt/settings screen for a row. Fail-soft by design. */
 export async function requestPermission(kind: PermissionKind): Promise<void> {
   if (!isNative) return;
-  if (kind === "notifications") {
-    await LocalNotifications.requestPermissions();
-    return;
-  }
-  if (kind === "overlay") {
-    await Native.openOverlaySettings();
-    return;
-  }
-  if (kind === "battery") {
-    await Native.openBatterySettings();
-    return;
-  }
-  // autostart: record that the mechanic opened the vendor screen — Android
-  // cannot verify the grant itself (see the header comment).
   try {
-    localStorage.setItem(AUTOSTART_CONFIRMED_KEY, "1");
+    if (kind === "notifications") {
+      await LocalNotifications.requestPermissions();
+      return;
+    }
+    if (kind === "fullScreen") {
+      await Native.openFullScreenIntentSettings();
+      return;
+    }
+    if (kind === "overlay") {
+      await Native.openOverlaySettings();
+      return;
+    }
+    if (kind === "battery") {
+      await Native.openBatterySettings();
+      return;
+    }
+    const res = await Native.openAutostartSettings();
+    if (res?.opened) {
+      try {
+        localStorage.setItem(AUTOSTART_CONFIRMED_KEY, "1");
+      } catch {
+        // Ignore storage errors.
+      }
+    }
   } catch {
-    // Ignore; the row stays "missing" until storage works.
+    // Fail-soft: never crash on OEM ROM settings quirks.
   }
-  await Native.openAutostartSettings();
 }
 
 const SOS_CHANNEL_ID = "sos_requests";
@@ -168,6 +167,7 @@ export async function ensureSosChannel(): Promise<void> {
       name: "SOS Requests",
       description: t("notif.channelDesc"),
       importance: 4,
+      visibility: 1,
       vibration: true,
     });
   } catch {
@@ -180,7 +180,7 @@ function hashRequestId(id: string): number {
   for (let i = 0; i < id.length; i++) {
     h = (Math.imul(31, h) + id.charCodeAt(i)) | 0;
   }
-  return Math.abs(h) % 1000000000 + 1;
+  return ((h & 0x7fffffff) % 1000000000) + 1;
 }
 
 // True once this phone has saved its FCM token. The native full-screen alert
@@ -203,6 +203,8 @@ export async function notifyNewRequest(r: SosRequest): Promise<void> {
           body: r.areaText ?? t("notif.fallbackBody"),
           extra: { requestId: r.id },
           channelId: SOS_CHANNEL_ID,
+          smallIcon: "ic_stat_mechanic",
+          iconColor: "#00285C",
         },
       ],
     });

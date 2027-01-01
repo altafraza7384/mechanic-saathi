@@ -8,6 +8,7 @@ import {
 import { onAuthStateChanged, signOut, type User } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
 import { auth, db } from "./firebase";
+import { setNativePushActive, stopOnlineService } from "./permissions";
 import type { MechanicProfile } from "./types";
 
 interface AuthState {
@@ -52,20 +53,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const refreshProfile = async () => {
-    if (!auth.currentUser) {
+    const u = auth.currentUser;
+    if (!u) {
       setProfile(null);
       return;
     }
     try {
-      const snap = await getDoc(doc(db, "mechanics", auth.currentUser.uid));
-      setProfile(
-        snap.exists() ? ({ id: snap.id, ...snap.data() } as MechanicProfile) : null,
-      );
+      const snap = await getDoc(doc(db, "mechanics", u.uid));
+      const fresh = snap.exists()
+        ? ({ id: snap.id, ...snap.data() } as MechanicProfile)
+        : null;
+      setProfile(fresh);
+      writeCachedProfile(u.uid, fresh);
     } catch {
-      // A failed profile read must never break the session: the caller
-      // keeps the signed-in user and can retry; a stuck screen is worse
-      // than a missing profile row.
-      setProfile(null);
+      // Keep the existing profile on transient network errors instead of
+      // kicking the mechanic back to the profile setup screen.
     }
   };
 
@@ -74,23 +76,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(u);
       try {
         if (u) {
-          // Show the last known profile at once, then refresh it from Firestore.
           const cached = readCachedProfile(u.uid);
           if (cached) {
             setProfile(cached);
             setLoading(false);
           }
           const snap = await getDoc(doc(db, "mechanics", u.uid));
-          const fresh = snap.exists() ? ({ id: snap.id, ...snap.data() } as MechanicProfile) : null;
+          const fresh = snap.exists()
+            ? ({ id: snap.id, ...snap.data() } as MechanicProfile)
+            : null;
           setProfile(fresh);
           writeCachedProfile(u.uid, fresh);
         } else {
           setProfile(null);
         }
       } catch {
-        // First-open safety: if the profile read fails (offline, rules,
-        // network), the app must still reach the login/profile screens —
-        // NEVER stay stuck on "Load ho raha hai...".
         if (!u || !readCachedProfile(u.uid)) setProfile(null);
       } finally {
         setLoading(false);
@@ -99,23 +99,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return unsub;
   }, []);
 
-  // Local-only update so the UI can react at once; Firestore stays the source of truth.
+  // Local-only update so the UI reacts immediately; Firestore stays source of truth.
   const patchProfile = (p: Partial<MechanicProfile>) => {
-    setProfile((cur) => (cur ? { ...cur, ...p } : cur));
+    setProfile((cur) => {
+      if (!cur) return cur;
+      const next = { ...cur, ...p };
+      if (auth.currentUser) writeCachedProfile(auth.currentUser.uid, next);
+      return next;
+    });
   };
 
   const logout = async () => {
+    const uid = auth.currentUser?.uid ?? "";
+    setNativePushActive(false);
+    await stopOnlineService();
     try {
-      localStorage.removeItem(PROFILE_CACHE + (auth.currentUser?.uid ?? ""));
+      if (uid) localStorage.removeItem(PROFILE_CACHE + uid);
     } catch {
       // ignore
     }
     await signOut(auth);
     setProfile(null);
-    // Native: also sign out of the FirebaseAuthentication plugin so the
-    // native Google account-chooser state is cleared and the next sign-in
-    // asks for an account again. Best-effort — the JS SDK session (the
-    // source of truth) is already gone at this point.
     try {
       const { Capacitor } = await import("@capacitor/core");
       if (Capacitor.isNativePlatform()) {
