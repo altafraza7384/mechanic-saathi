@@ -11,9 +11,7 @@ type FullscreenNotifyPlugin = {
 
 const FullscreenNotify = registerPlugin<FullscreenNotifyPlugin>("FullscreenNotify");
 
-// Register this phone's FCM token on the mechanics doc. fcmToken and
-// fcmTokenUpdatedAt are owner-writable fields (the mechanics update rule
-// only blocks admin-managed fields), so no rules change is needed.
+// Register this phone's FCM token on the mechanics doc.
 // Fail-soft by design: push is an addition to the in-app list, never a
 // blocker for going online.
 export async function registerFcmToken(uid: string): Promise<void> {
@@ -25,11 +23,13 @@ export async function registerFcmToken(uid: string): Promise<void> {
         fcmToken: token,
         fcmTokenUpdatedAt: new Date().toISOString(),
       });
-      // Token saved: the native full-screen alert now covers new requests.
       setNativePushActive(true);
+    } else {
+      setNativePushActive(false);
     }
   } catch {
-    // Token fetch or write failure must not break going online.
+    // Keep local notifications as fallback if token registration fails.
+    setNativePushActive(false);
   }
 }
 
@@ -42,7 +42,7 @@ export async function cancelFullscreenNotification(requestId: string): Promise<v
   }
 }
 
-// Read-once Accept action left by the full-screen popup; null when none.
+// Read-once action left by the full-screen popup or FCM notification tap.
 export async function readLaunchAction(): Promise<{ requestId: string; action: string } | null> {
   if (!isNative) return null;
   try {

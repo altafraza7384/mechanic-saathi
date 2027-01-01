@@ -7,36 +7,62 @@ import android.os.Build;
 import android.os.IBinder;
 
 /**
- * Minimal foreground service. It shows the persistent "you are ONLINE"
- * notification and, by being a foreground service, keeps the app process
- * alive so the WebView's Firestore SOS listener keeps running while the
- * mechanic is ONLINE — even when the app is in the background.
+ * Minimal foreground service showing the persistent "you are ONLINE"
+ * notification so Android keeps the app process alive while the mechanic is
+ * ONLINE.
  *
- * It runs no logic of its own: starting/stopping is driven from JS when the
- * mechanic toggles ONLINE/OFFLINE, and the service is stopped on OFFLINE.
- * If Android kills the process anyway (or the phone reboots), the listener
- * is gone until the mechanic reopens the app — only FCM push (Blaze-gated)
- * can wake a fully-killed app, and that is a separate, later step.
+ * Guarded against duplicate startForeground() calls so the notification does
+ * not repeatedly re-post / jump back to "Now". Also handles Android 15/16
+ * dataSync timeout cleanly instead of crashing.
  */
 public class OnlineService extends Service {
 
+    private boolean foregrounded = false;
+
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                MechanicPermissionsPlugin.onlineNotificationId(),
-                MechanicPermissionsPlugin.buildOnlineNotification(this),
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-            );
-        } else {
-            startForeground(
-                MechanicPermissionsPlugin.onlineNotificationId(),
-                MechanicPermissionsPlugin.buildOnlineNotification(this)
-            );
+        if (!foregrounded) {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    startForeground(
+                        MechanicPermissionsPlugin.onlineNotificationId(),
+                        MechanicPermissionsPlugin.buildOnlineNotification(this),
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                    );
+                } else {
+                    startForeground(
+                        MechanicPermissionsPlugin.onlineNotificationId(),
+                        MechanicPermissionsPlugin.buildOnlineNotification(this)
+                    );
+                }
+                foregrounded = true;
+                MechanicPermissionsPlugin.markOnlineRunning(true);
+            } catch (RuntimeException e) {
+                // Android 12+/14+ may deny foreground starts from the background
+                // or without notification/FGS permission. Stop cleanly instead of crashing.
+                foregrounded = false;
+                MechanicPermissionsPlugin.markOnlineRunning(false);
+                stopSelf(startId);
+                return START_NOT_STICKY;
+            }
         }
-        // If killed, restart the service (the JS listener resumes when the
-        // WebView process is restored; it does not restart by itself).
         return START_STICKY;
+    }
+
+    @Override
+    public void onTimeout(int startId, int fgsType) {
+        // Required on Android 15+ for dataSync services so the system does not
+        // crash the app after the 6-hour foreground service runtime limit.
+        foregrounded = false;
+        MechanicPermissionsPlugin.markOnlineRunning(false);
+        stopSelf(startId);
+    }
+
+    @Override
+    public void onDestroy() {
+        foregrounded = false;
+        MechanicPermissionsPlugin.markOnlineRunning(false);
+        super.onDestroy();
     }
 
     @Override

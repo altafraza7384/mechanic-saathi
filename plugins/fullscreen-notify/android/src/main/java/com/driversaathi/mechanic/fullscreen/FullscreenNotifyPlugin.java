@@ -1,7 +1,9 @@
 package com.driversaathi.mechanic.fullscreen;
 
+import android.app.Activity;
 import android.app.NotificationManager;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -12,11 +14,9 @@ import com.google.firebase.messaging.FirebaseMessaging;
 
 /**
  * Native bridge for the full-screen SOS notification.
- * Methods: getToken (FCM token, with stored-token fallback), cancelNotification
- * (clears the popup for one request), getLaunchAction (read-once Accept action
- * left by FullscreenActivity). Notification ids are derived from the request
- * id with the same 32-bit hash the app JS uses, so either side cancels the
- * same notification row.
+ * Methods: getToken, cancelNotification, getLaunchAction.
+ * Also intercepts new launch intents containing EXTRA_REQUEST_ID so tapping
+ * an FCM notification body opens the exact request page even on cold start.
  */
 @CapacitorPlugin(name = "FullscreenNotify")
 public class FullscreenNotifyPlugin extends Plugin {
@@ -31,7 +31,24 @@ public class FullscreenNotifyPlugin extends Plugin {
         for (int i = 0; i < requestId.length(); i++) {
             h = 31 * h + requestId.charAt(i);
         }
-        return Math.abs(h % 1000000000) + 1;
+        return ((h & 0x7fffffff) % 1000000000) + 1;
+    }
+
+    @Override
+    protected void handleOnNewIntent(Intent intent) {
+        super.handleOnNewIntent(intent);
+        captureIntentRequest(intent);
+    }
+
+    private void captureIntentRequest(Intent intent) {
+        if (intent == null) return;
+        String requestId = intent.getStringExtra(SosMessagingService.EXTRA_REQUEST_ID);
+        if (requestId == null || requestId.isEmpty()) return;
+        intent.removeExtra(SosMessagingService.EXTRA_REQUEST_ID);
+        getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_ACTION_REQUEST, requestId)
+            .putString(KEY_ACTION, "open")
+            .apply();
     }
 
     @PluginMethod
@@ -48,8 +65,10 @@ public class FullscreenNotifyPlugin extends Plugin {
                 }
                 return;
             }
+            String token = task.getResult();
+            getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_TOKEN, token).apply();
             JSObject ret = new JSObject();
-            ret.put("token", task.getResult());
+            ret.put("token", token);
             call.resolve(ret);
         });
     }
@@ -65,11 +84,20 @@ public class FullscreenNotifyPlugin extends Plugin {
         if (nm != null) {
             nm.cancel(notificationIdFor(requestId));
         }
+        // Also close FullscreenActivity if it is showing for this request.
+        Intent cancel = new Intent(SosMessagingService.ACTION_CANCEL_SOS);
+        cancel.setPackage(getContext().getPackageName());
+        cancel.putExtra("requestId", requestId);
+        getContext().sendBroadcast(cancel);
         call.resolve();
     }
 
     @PluginMethod
     public void getLaunchAction(PluginCall call) {
+        Activity activity = getActivity();
+        if (activity != null) {
+            captureIntentRequest(activity.getIntent());
+        }
         SharedPreferences prefs = getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         String requestId = prefs.getString(KEY_ACTION_REQUEST, null);
         String action = prefs.getString(KEY_ACTION, null);

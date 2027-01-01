@@ -7,6 +7,15 @@
        Play declaration justifying the call-style use. -->
   <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
   <application>
+    <meta-data
+      android:name="com.google.firebase.messaging.default_notification_icon"
+      android:resource="@drawable/ic_stat_mechanic" />
+    <meta-data
+      android:name="com.google.firebase.messaging.default_notification_color"
+      android:resource="@color/notification_brand" />
+    <meta-data
+      android:name="com.google.firebase.messaging.default_notification_channel_id"
+      android:value="sos_requests" />
     <service
       android:name=".SosMessagingService"
       android:exported="false">
@@ -17,7 +26,8 @@
     <activity
       android:name=".FullscreenActivity"
       android:exported="false"
-      android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar"
+      android:launchMode="singleTop"
+      android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
       android:showWhenLocked="true"
       android:turnScreenOn="true" />
   </application>
